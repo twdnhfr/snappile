@@ -165,7 +165,11 @@ public final class ScreenCaptureService {
         if #available(macOS 14.2, *) {
             scale = CGFloat(filter.pointPixelScale)
         } else {
-            scale = NSScreen.screens.first { $0.frame.intersects(window.frame) }?.backingScaleFactor ?? 2
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            let appKitFrame = CGRect(
+                x: window.frame.minX, y: primaryHeight - window.frame.maxY,
+                width: window.frame.width, height: window.frame.height)
+            scale = NSScreen.screens.first { $0.frame.intersects(appKitFrame) }?.backingScaleFactor ?? 2
         }
         let configuration = SCStreamConfiguration()
         configuration.width = max(1, Int((filter.contentRect.width * scale).rounded()))

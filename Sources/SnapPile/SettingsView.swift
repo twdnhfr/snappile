@@ -115,7 +115,7 @@ struct SettingsView: View {
                     Toggle(L10n.text("Allow Agent Requests"), isOn: $settings.agentAccessEnabled).tint(pileAccent)
                     Text(
                         L10n.text(
-                            "Coding agents on this Mac can ask you for a screenshot and read the newest image in the pile. You select every new area yourself."
+                            "Coding agents on this Mac can ask you for a screenshot and read images in the pile. You select every new area yourself."
                         )
                     )
                     .font(.caption).foregroundStyle(.secondary)
@@ -127,7 +127,7 @@ struct SettingsView: View {
                             .tint(pileAccent)
                         Text(
                             L10n.text(
-                                "Agents can then capture a whole display at any time without asking. These captures go only to the agent, not into the pile."
+                                "Agents can then list open windows and capture a whole display or any visible window at any time without asking, even when covered. These captures go only to the agent, not into the pile."
                             )
                         )
                         .font(.caption).foregroundStyle(settings.agentScreenCaptureEnabled ? .orange : .secondary)

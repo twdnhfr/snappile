@@ -104,14 +104,16 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var globalClickMonitor: Any?
     private var localEventMonitor: Any?
     private var terminationObserver: Any?
+    private var lastPopoverSize: NSSize
     private var shuttingDown = false
 
     init(model: AppController) {
         self.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        hostingController = NSHostingController(
-            rootView: FixedMenuPopoverView(
-                model: model, size: MenuPopoverLayout.size(itemCount: model.store.items.count)))
+        let initialSize = MenuPopoverLayout.size(
+            itemCount: model.store.items.count, updateReady: Self.isUpdateReady(model.updater.state))
+        lastPopoverSize = initialSize
+        hostingController = NSHostingController(rootView: FixedMenuPopoverView(model: model, size: initialSize))
         super.init()
         if let button = item.button {
             button.image =
@@ -139,7 +141,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         item.button?.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         item.button?.setAccessibilityLabel(
             L10n.format("SnapPile, %ld screenshots", count))
-        if popover.isShown { applyContentSize() }
+        refreshPopoverSize()
+    }
+    func refreshPopoverSize() {
+        guard popover.isShown else { return }
+        let size = MenuPopoverLayout.size(
+            itemCount: model.store.items.count, updateReady: Self.isUpdateReady(model.updater.state))
+        if size != lastPopoverSize { applyContentSize() }
     }
     func close() {
         removeEventMonitors()
@@ -190,7 +198,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     private func applyContentSize() {
-        let size = MenuPopoverLayout.size(itemCount: model.store.items.count)
+        let size = MenuPopoverLayout.size(
+            itemCount: model.store.items.count, updateReady: Self.isUpdateReady(model.updater.state))
+        lastPopoverSize = size
         // One explicit layout owner. Do not mix SwiftUI preferred-size tracking
         // with NSPopover sizing: repeated opens can otherwise grow the window.
         hostingController.rootView = FixedMenuPopoverView(model: model, size: size)
@@ -198,6 +208,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         hostingController.view.setFrameSize(size)
         popover.contentSize = size
         hostingController.view.layoutSubtreeIfNeeded()
+    }
+
+    private static func isUpdateReady(_ state: AppUpdater.State) -> Bool {
+        if case .ready = state { return true }
+        return false
     }
 
     private func installEventMonitors() {
@@ -252,9 +267,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 }
 
 enum MenuPopoverLayout {
-    static func size(itemCount: Int) -> NSSize {
+    static let updateRowHeight: CGFloat = 30
+
+    static func size(itemCount: Int, updateReady: Bool = false) -> NSSize {
         let visibleCount = min(3, max(0, itemCount))
-        return NSSize(width: 320, height: CGFloat(visibleCount == 0 ? 280 : 254 + 50 * (visibleCount - 1)))
+        let base = CGFloat(visibleCount == 0 ? 280 : 254 + 50 * (visibleCount - 1))
+        return NSSize(width: 320, height: base + (updateReady ? updateRowHeight : 0))
     }
 }
 

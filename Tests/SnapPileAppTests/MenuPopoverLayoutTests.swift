@@ -40,6 +40,15 @@ final class MenuPopoverLayoutTests: XCTestCase {
         }
     }
 
+    func testUpdateReadyIncreasesPopoverHeight() {
+        for itemCount in 0...4 {
+            let normal = MenuPopoverLayout.size(itemCount: itemCount, updateReady: false)
+            let withUpdate = MenuPopoverLayout.size(itemCount: itemCount, updateReady: true)
+            XCTAssertEqual(withUpdate.width, normal.width)
+            XCTAssertEqual(withUpdate.height, normal.height + MenuPopoverLayout.updateRowHeight)
+        }
+    }
+
     func testEmptyMenuRendersHeaderNearTopEvenAfterOversizedProposal() throws {
         _ = NSApplication.shared
         let model = AppController()

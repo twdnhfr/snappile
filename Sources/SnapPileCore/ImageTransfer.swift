@@ -29,16 +29,21 @@ public enum ImageTransfer {
         // A menu bar app may not have a key window. Activating it before begin()
         // ensures that the panel dialog is visible.
         NSApp.activate(ignoringOtherApps: true)
+        let pngData = item.pngData
         panel.begin { response in
             guard response == .OK, let url = panel.url else {
                 completion(.success(nil))
                 return
             }
-            do {
-                try item.pngData.write(to: url, options: .atomic)
-                completion(.success(url))
-            } catch {
-                completion(.failure(error))
+            Task.detached(priority: .userInitiated) {
+                let result: Result<URL?, Error>
+                do {
+                    try pngData.write(to: url, options: .atomic)
+                    result = .success(url)
+                } catch {
+                    result = .failure(error)
+                }
+                await MainActor.run { completion(result) }
             }
         }
     }

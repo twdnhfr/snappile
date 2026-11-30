@@ -158,6 +158,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         settings.$automaticUpdates.removeDuplicates().sink { [weak self] enabled in
             if enabled { self?.updater.startAutomaticChecks() } else { self?.updater.stopAutomaticChecks() }
         }.store(in: &subscriptions)
+        updater.$state.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.statusController?.refreshPopoverSize() }
+        }.store(in: &subscriptions)
         settings.$agentAccessEnabled.removeDuplicates().sink { [weak self] enabled in
             self?.setAgentAccess(enabled)
         }.store(in: &subscriptions)
@@ -221,7 +224,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
         // The pile is discarded now anyway, so a prepared update costs nothing here.
-        if settings.automaticUpdates { updater.installPrepared() }
+        if settings.automaticUpdates {
+            updater.installPrepared()
+        } else {
+            updater.installer?.discard()
+        }
         captureGeneration = UUID()
         captureTask?.cancel()
         messageTask?.cancel()
@@ -341,9 +348,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
                 return
             }
             self.captureTask = Task { @MainActor [weak self] in
-                guard let self else { return }
                 var outcome = CaptureOutcome.cancelled
                 defer { completion?(outcome) }
+                guard let self else { return }
+                var restoredWindows = false
                 do {
                     let image =
                         if let windowID = result.windowID {
@@ -365,10 +373,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
                     self.notify(error.localizedDescription, error: true)
                     // Restore first so an already open Settings window keeps its state.
                     self.restoreWindows(hiddenWindows)
+                    restoredWindows = true
                     if self.store.items.isEmpty { self.showSettings() }
                 }
                 self.isCapturing = false
-                self.restoreWindows(hiddenWindows)
+                if !restoredWindows { self.restoreWindows(hiddenWindows) }
                 self.showStack()
             }
         }
@@ -394,8 +403,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private func handleAgentRequest(_ request: AgentRequest) async -> AgentResponse {
         switch request.command {
         case .latest:
+            store.removeExpired()
             guard let item = store.items.first else { return .failure(L10n.text("The pile is empty.")) }
             return .image(item.pngData, pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight)
+        case .pile:
+            store.removeExpired()
+            let minutes = settings.expiryMinutes
+            let items = store.items.enumerated().map { offset, item in
+                AgentScreenshot(
+                    index: offset + 1, id: item.id, pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight,
+                    createdAt: item.createdAt, isPinned: item.isPinned,
+                    expiresAt: item.isPinned ? nil : item.expirationDate(minutes: minutes))
+            }
+            return AgentResponse(screenshots: items, totalCount: items.count)
+        case .screenshots:
+            store.removeExpired()
+            guard !store.items.isEmpty else { return .failure(L10n.text("The pile is empty.")) }
+            let selection = AgentScreenshot.select(
+                from: store.items, id: \.id, isPinned: \.isPinned,
+                count: request.count, ids: request.ids, indices: request.indices, pinnedOnly: request.pinnedOnly)
+            guard !selection.selected.isEmpty else {
+                return .failure(L10n.text("No matching screenshots in the pile."))
+            }
+            let minutes = settings.expiryMinutes
+            let snapshots = selection.selected.map { entry in
+                (
+                    index: entry.index, id: entry.item.id, pngData: entry.item.pngData,
+                    pixelWidth: entry.item.pixelWidth, pixelHeight: entry.item.pixelHeight,
+                    createdAt: entry.item.createdAt, isPinned: entry.item.isPinned,
+                    expiresAt: entry.item.isPinned ? nil : entry.item.expirationDate(minutes: minutes)
+                )
+            }
+            let payload = await Task.detached(priority: .userInitiated) {
+                snapshots.map { entry in
+                    let scaled = MCPServer.downscaled(entry.pngData)
+                    return AgentScreenshot(
+                        index: entry.index, id: entry.id, pixelWidth: entry.pixelWidth, pixelHeight: entry.pixelHeight,
+                        createdAt: entry.createdAt, isPinned: entry.isPinned, expiresAt: entry.expiresAt,
+                        pngData: scaled?.data ?? entry.pngData, scaledWidth: scaled?.width, scaledHeight: scaled?.height
+                    )
+                }
+            }.value
+            notify(L10n.format("Sent %ld screenshots to the agent", payload.count))
+            return AgentResponse(screenshots: payload, totalCount: selection.totalMatching)
         case .capture:
             let reason = String((request.reason ?? "").prefix(200))
             let outcome = await withCheckedContinuation { continuation in

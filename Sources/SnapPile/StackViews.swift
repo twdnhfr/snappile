@@ -284,25 +284,27 @@ func lifetimeText(_ item: ScreenshotItem, minutes: Int, now: Date = Date()) -> S
     return L10n.format("%ld min. left", Int(ceil(remaining / 60)))
 }
 
-/// Ticks every 30 s while minutes are shown and every second during the final minute.
+/// Ticks every 30 s while minutes are shown, every second during the final minute,
+/// and stops after the initial render when there is no expiration (pinned items).
 struct ExpirySchedule: TimelineSchedule {
     let expiration: Date?
 
     func entries(from start: Date, mode: Mode) -> Entries { Entries(upcoming: start, expiration: expiration) }
 
     struct Entries: Sequence, IteratorProtocol {
-        var upcoming: Date
+        var upcoming: Date?
         let expiration: Date?
 
         mutating func next() -> Date? {
-            let current = upcoming
-            let warningStart = expiration?.addingTimeInterval(-expiryWarningInterval)
-            if let warningStart, current < warningStart {
+            guard let current = upcoming else { return nil }
+            guard let warningStart = expiration?.addingTimeInterval(-expiryWarningInterval) else {
+                upcoming = nil
+                return current
+            }
+            if current < warningStart {
                 upcoming = Swift.min(current.addingTimeInterval(30), warningStart)
-            } else if warningStart != nil {
-                upcoming = current.addingTimeInterval(1)
             } else {
-                upcoming = current.addingTimeInterval(30)
+                upcoming = current.addingTimeInterval(1)
             }
             return current
         }

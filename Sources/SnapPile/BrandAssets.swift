@@ -3,7 +3,7 @@ import SnapPileCore
 import SwiftUI
 
 enum BrandAssets {
-    private static var resourceBundle: Bundle? {
+    private static let resourceBundle: Bundle? = {
         if let url = Bundle.main.url(forResource: "SnapPile_SnapPile", withExtension: "bundle"),
             let bundle = Bundle(url: url)
         {
@@ -13,7 +13,12 @@ enum BrandAssets {
         // build directory. SwiftPM's module bundle remains useful for swift run.
         if Bundle.main.bundleURL.pathExtension == "app" { return nil }
         return Bundle.module
-    }
+    }()
+
+    private static let cachedIcon: NSImage? = image(
+        named: "BrandIcon.png", accessibilityDescription: L10n.text("SnapPile"))
+    private static let cachedMark: NSImage? = image(
+        named: "BrandMark.svg", accessibilityDescription: L10n.text("SnapPile"))
 
     private static func image(named name: String, accessibilityDescription: String) -> NSImage? {
         guard let url = resourceBundle?.url(forResource: name, withExtension: nil),
@@ -23,13 +28,9 @@ enum BrandAssets {
         return image
     }
 
-    static func icon() -> NSImage? {
-        image(named: "BrandIcon.png", accessibilityDescription: L10n.text("SnapPile"))
-    }
+    static func icon() -> NSImage? { cachedIcon }
 
-    static func mark() -> NSImage? {
-        image(named: "BrandMark.svg", accessibilityDescription: L10n.text("SnapPile"))
-    }
+    static func mark() -> NSImage? { cachedMark }
 
     static func menuBarMark() -> NSImage? {
         guard let image = image(named: "MenuBarMark.svg", accessibilityDescription: L10n.text("SnapPile")) else {

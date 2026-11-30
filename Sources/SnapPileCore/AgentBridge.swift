@@ -7,6 +7,10 @@ public struct AgentRequest: Codable, Equatable, Sendable {
         case capture
         /// The newest image already in the pile.
         case latest
+        /// Metadata of all screenshots currently in the pile, newest first.
+        case pile
+        /// One or more screenshots already in the pile.
+        case screenshots
         /// A whole display, without the user's involvement.
         case screen
         /// The open windows that `window` can capture.
@@ -24,10 +28,16 @@ public struct AgentRequest: Codable, Equatable, Sendable {
     public var app: String?
     public var title: String?
     public var windowID: UInt32?
+    /// Pile filters for `screenshots`: number of newest items, specific IDs, 1-based positions, or pinned only.
+    public var count: Int?
+    public var ids: [UUID]?
+    public var indices: [Int]?
+    public var pinnedOnly: Bool?
 
     public init(
         command: Command, reason: String? = nil, display: Int? = nil, app: String? = nil, title: String? = nil,
-        windowID: UInt32? = nil
+        windowID: UInt32? = nil, count: Int? = nil, ids: [UUID]? = nil, indices: [Int]? = nil,
+        pinnedOnly: Bool? = nil
     ) {
         self.command = command
         self.reason = reason
@@ -35,6 +45,85 @@ public struct AgentRequest: Codable, Equatable, Sendable {
         self.app = app
         self.title = title
         self.windowID = windowID
+        self.count = count
+        self.ids = ids
+        self.indices = indices
+        self.pinnedOnly = pinnedOnly
+    }
+}
+
+public struct AgentScreenshot: Codable, Equatable, Sendable {
+    public static let defaultBatchLimit = 10
+    public static let maxBatchLimit = 20
+
+    /// 1-based position in the pile, where 1 is the newest capture.
+    public var index: Int
+    public var id: UUID
+    public var pixelWidth: Int
+    public var pixelHeight: Int
+    public var createdAt: Date
+    public var isPinned: Bool
+    /// Nil when pinned or expiry is turned off.
+    public var expiresAt: Date?
+    /// Included by `screenshots`; omitted by `pile` listings.
+    public var pngData: Data?
+    /// Set when `pngData` was already scaled down for the agent; `pixelWidth`/`pixelHeight` remain the original size.
+    public var scaledWidth: Int?
+    public var scaledHeight: Int?
+
+    public init(
+        index: Int, id: UUID, pixelWidth: Int, pixelHeight: Int, createdAt: Date, isPinned: Bool,
+        expiresAt: Date? = nil, pngData: Data? = nil, scaledWidth: Int? = nil, scaledHeight: Int? = nil
+    ) {
+        self.index = index
+        self.id = id
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+        self.createdAt = createdAt
+        self.isPinned = isPinned
+        self.expiresAt = expiresAt
+        self.pngData = pngData
+        self.scaledWidth = scaledWidth
+        self.scaledHeight = scaledHeight
+    }
+
+    /// Selects items from a newest-first pile according to the request's filters.
+    /// Returns the chosen `(1-based index, item)` pairs and the total number of matching items before capping.
+    public static func select<Item>(
+        from items: [Item],
+        id: (Item) -> UUID,
+        isPinned: (Item) -> Bool,
+        count: Int? = nil,
+        ids: [UUID]? = nil,
+        indices: [Int]? = nil,
+        pinnedOnly: Bool? = nil,
+        defaultLimit: Int = defaultBatchLimit,
+        maxLimit: Int = maxBatchLimit
+    ) -> (selected: [(index: Int, item: Item)], totalMatching: Int) {
+        let indexed = items.enumerated().map { (index: $0.offset + 1, item: $0.element) }
+        let onlyPinned = pinnedOnly == true
+        let limit = min(max(1, count ?? defaultLimit), maxLimit)
+
+        let matched: [(index: Int, item: Item)]
+        if let ids {
+            var seen = Set<UUID>()
+            let byID = Dictionary(uniqueKeysWithValues: indexed.map { (id($0.item), $0) })
+            matched = ids.compactMap { requestedID in
+                guard seen.insert(requestedID).inserted, let entry = byID[requestedID] else { return nil }
+                return !onlyPinned || isPinned(entry.item) ? entry : nil
+            }
+        } else if let indices {
+            var seen = Set<Int>()
+            matched = indices.compactMap { position in
+                guard position >= 1, position <= indexed.count, seen.insert(position).inserted else { return nil }
+                let entry = indexed[position - 1]
+                return !onlyPinned || isPinned(entry.item) ? entry : nil
+            }
+        } else {
+            matched = onlyPinned ? indexed.filter { isPinned($0.item) } : indexed
+        }
+
+        return (Array(matched.prefix(limit)), matched.count)
     }
 }
 
@@ -81,10 +170,15 @@ public struct AgentResponse: Codable, Equatable, Sendable {
     public var windows: [AgentWindow]?
     /// The captured window, for a `window` request.
     public var window: AgentWindow?
+    /// Pile entries for `pile` (metadata only) and `screenshots` (with PNG data).
+    public var screenshots: [AgentScreenshot]?
+    /// Total matching screenshots in the pile before batch limits were applied.
+    public var totalCount: Int?
 
     public init(
         pngData: Data? = nil, pixelWidth: Int? = nil, pixelHeight: Int? = nil, error: String? = nil,
-        windows: [AgentWindow]? = nil, window: AgentWindow? = nil
+        windows: [AgentWindow]? = nil, window: AgentWindow? = nil, screenshots: [AgentScreenshot]? = nil,
+        totalCount: Int? = nil
     ) {
         self.pngData = pngData
         self.pixelWidth = pixelWidth
@@ -92,6 +186,8 @@ public struct AgentResponse: Codable, Equatable, Sendable {
         self.error = error
         self.windows = windows
         self.window = window
+        self.screenshots = screenshots
+        self.totalCount = totalCount
     }
 
     public static func image(_ pngData: Data, pixelWidth: Int, pixelHeight: Int) -> AgentResponse {
@@ -254,9 +350,10 @@ public final class AgentSocketServer {
             close(client)
             return
         }
-        Task { @MainActor in
-            let payload = (try? JSONEncoder().encode(await handler(request))) ?? Data()
+        Task {
+            let response = await handler(request)
             DispatchQueue.global(qos: .userInitiated).async {
+                let payload = (try? JSONEncoder().encode(response)) ?? Data()
                 AgentSocket.writeAll(client, payload)
                 close(client)
             }

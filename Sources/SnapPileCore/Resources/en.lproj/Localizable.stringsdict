@@ -67,6 +67,22 @@
 			<string>%ld minutes</string>
 		</dict>
 	</dict>
+	<key>Sent %ld screenshots to the agent</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Sent %ld screenshot to the agent</string>
+			<key>other</key>
+			<string>Sent %ld screenshots to the agent</string>
+		</dict>
+	</dict>
 	<key>SnapPile, %ld screenshots</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

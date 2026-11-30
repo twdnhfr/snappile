@@ -13,6 +13,8 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(L10n.format("%ld images", 1), "1 image")
         XCTAssertEqual(L10n.format("%ld images", 3), "3 images")
         XCTAssertEqual(L10n.format("SnapPile, %ld screenshots", 1), "SnapPile, 1 screenshot")
+        XCTAssertEqual(L10n.format("Sent %ld screenshots to the agent", 1), "Sent 1 screenshot to the agent")
+        XCTAssertEqual(L10n.format("Sent %ld screenshots to the agent", 3), "Sent 3 screenshots to the agent")
         XCTAssertEqual(L10n.format("After %ld minutes", 5), "After 5 minutes")
     }
 

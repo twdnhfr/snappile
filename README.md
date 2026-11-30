@@ -43,10 +43,12 @@ Coding agents such as Claude Code can ask SnapPile for screenshots through the [
 claude mcp add --scope user snappile -- '/Applications/SnapPile.app/Contents/MacOS/SnapPile' mcp
 ```
 
-Other MCP clients start the same executable with the argument `mcp`. It provides five tools:
+Other MCP clients start the same executable with the argument `mcp`. It provides seven tools:
 
 - `request_screenshot` starts the usual area selection, labeled with the agent's reason. The agent waits until you capture an area or press Esc. The capture also lands in the pile.
 - `get_latest_screenshot` returns the newest image already in the pile, without asking.
+- `list_screenshots` lists all screenshots currently in the pile (newest first), with 1-based position, ID, dimensions, timestamp, and pin status, without transferring image data.
+- `get_screenshots` returns one or more screenshots already in the pile in a single call, without asking. With no arguments it returns the pile (up to 10 images, newest first); optional `count`, `indices` (1 = newest), `ids` from `list_screenshots`, and `pinned_only` narrow the selection.
 - `capture_screen` captures a whole display right away, without asking. Display 1, the default, is the one with the menu bar. This tool works only after you also turn on **Allow Captures Without Selection**. These captures go only to the agent and never into the pile, so they cannot push your own images out. SnapPile's own panels are not included.
 - `list_windows` lists open windows front to back, with application, title, and window ID.
 - `capture_window` captures one window's own content, even when other windows cover it. Agents pick it by application name or bundle ID, a title fragment, or a window ID; the topmost match wins. Minimized windows and windows on another Space have no current content and are reported instead of captured. Like `capture_screen`, both window tools need **Allow Captures Without Selection** and send images only to the agent.

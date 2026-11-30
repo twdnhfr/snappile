@@ -26,7 +26,7 @@ public enum ScreenshotDragError: LocalizedError {
 @MainActor
 public final class TemporaryScreenshotFiles {
     public static let shared = TemporaryScreenshotFiles()
-    public static let defaultRetention: TimeInterval = 30 * 60
+    public nonisolated static let defaultRetention: TimeInterval = 30 * 60
 
     private struct Entry {
         let url: URL

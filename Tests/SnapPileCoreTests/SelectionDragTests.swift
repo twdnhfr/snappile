@@ -217,6 +217,38 @@ final class SelectionDragTests: XCTestCase {
     }
 
     @MainActor
+    func testReturnInWindowModeResolvesHoveredWindowDisplayAcrossDisplays() throws {
+        _ = NSApplication.shared
+        let firstFrame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let secondFrame = CGRect(x: 800, y: 0, width: 1000, height: 700)
+        let keyState = SelectionKeyState()
+        keyState.displays = [
+            SelectionDisplay(id: 11, frame: firstFrame),
+            SelectionDisplay(id: 22, frame: secondFrame),
+        ]
+        keyState.windows = [
+            PickableWindow(id: 99, app: "Browser", frame: CGRect(x: 900, y: 120, width: 400, height: 300))
+        ]
+        var results: [CaptureSelection?] = []
+        let first = SelectionOverlayView(screenFrame: firstFrame, keyState: keyState) { results.append($0) }
+        let second = SelectionOverlayView(screenFrame: secondFrame, keyState: keyState) { results.append($0) }
+        first.currentMousePoint = { CGPoint(x: 100, y: 100) }
+
+        first.keyDown(with: try key(.keyDown, code: 49, at: 10))
+        first.keyUp(with: try key(.keyUp, code: 49, at: 10.1))
+        second.mouseMoved(with: try mouse(.mouseMoved, at: CGPoint(x: 200, y: 200)))
+        XCTAssertEqual(keyState.hoveredWindow?.id, 99)
+
+        // Return is delivered to the key window on display 1, while the hovered window is on display 2.
+        first.keyDown(with: try key(.keyDown, code: 36, at: 10.2))
+        let picked = try XCTUnwrap(results.first ?? nil)
+        XCTAssertEqual(picked.displayID, 22)
+        XCTAssertEqual(picked.screenFrame, secondFrame)
+        XCTAssertEqual(picked.windowID, 99)
+        XCTAssertEqual(picked.rect, CGRect(x: 900, y: 120, width: 400, height: 300))
+    }
+
+    @MainActor
     func testTappingSpaceAgainReturnsToAreaSelectionAndHoldingDoesNotSwitch() throws {
         _ = NSApplication.shared
         let keyState = SelectionKeyState()

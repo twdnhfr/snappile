@@ -23,6 +23,11 @@ public final class RegionSelectionController {
         screenFrames = NSScreen.screens.map(\.frame)
         // Key events reach only the key window, so Space state is shared across displays.
         let keyState = SelectionKeyState()
+        keyState.displays = NSScreen.screens.map { screen in
+            let id =
+                (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+            return SelectionDisplay(id: id, frame: screen.frame)
+        }
         keyState.windows = PickableWindow.onScreen(
             excludingPID: ProcessInfo.processInfo.processIdentifier,
             primaryHeight: NSScreen.screens.first?.frame.height ?? 0)
@@ -97,6 +102,11 @@ private final class SelectionWindow: NSWindow {
     override var canBecomeMain: Bool { false }
 }
 
+struct SelectionDisplay: Equatable {
+    let id: CGDirectDisplayID
+    let frame: CGRect
+}
+
 final class SelectionKeyState {
     /// A shorter press toggles the mode; a longer one only moves the selection.
     static let tapDuration: TimeInterval = 0.3
@@ -105,8 +115,10 @@ final class SelectionKeyState {
     var isMouseDown = false
     /// Tapping Space switches between area and window selection.
     var picksWindows = false
+    var displays: [SelectionDisplay] = []
     var windows: [PickableWindow] = []
     var hoveredWindow: PickableWindow?
+    var hoveredPoint: CGPoint?
     var onChange: (() -> Void)?
     fileprivate var spacePressedAt: TimeInterval = 0
     fileprivate var spaceUsedForMoving = false
@@ -200,7 +212,13 @@ final class SelectionOverlayView: NSView {
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.white,
         ]
-        (label as NSString).draw(at: CGPoint(x: drag.current.minX + 8, y: drag.current.maxY + 7), withAttributes: attrs)
+        let labelSize = (label as NSString).size(withAttributes: attrs)
+        let labelX = min(max(drag.current.minX + 8, 8), max(8, bounds.width - labelSize.width - 8))
+        let aboveY = drag.current.maxY + 7
+        let labelY =
+            aboveY + labelSize.height + 4 <= bounds.height
+            ? aboveY : max(8, drag.current.maxY - labelSize.height - 7)
+        (label as NSString).draw(at: CGPoint(x: labelX, y: labelY), withAttributes: attrs)
     }
 
     private func drawInstruction() {
@@ -271,6 +289,7 @@ final class SelectionOverlayView: NSView {
 
     private func hover(at point: CGPoint) {
         let global = CGPoint(x: point.x + screenFrame.minX, y: point.y + screenFrame.minY)
+        keyState.hoveredPoint = global
         let hovered = keyState.windows.first { $0.frame.contains(global) }
         guard hovered != keyState.hoveredWindow else { return }
         keyState.hoveredWindow = hovered
@@ -279,9 +298,21 @@ final class SelectionOverlayView: NSView {
     }
 
     private func windowSelection(_ picked: PickableWindow) -> CaptureSelection {
-        CaptureSelection(
-            displayID: displayID, screenFrame: screenFrame, rect: picked.frame.intersection(screenFrame),
-            windowID: picked.id)
+        // Return reaches only the key display's overlay, so resolve the display from
+        // the pointer or window location rather than assuming this view's display.
+        let targetDisplay =
+            keyState.hoveredPoint.flatMap { point in keyState.displays.first { $0.frame.contains(point) } }
+            ?? keyState.displays.max {
+                let lhs = $0.frame.intersection(picked.frame)
+                let rhs = $1.frame.intersection(picked.frame)
+                let lhsArea = lhs.isNull ? 0 : lhs.width * lhs.height
+                let rhsArea = rhs.isNull ? 0 : rhs.width * rhs.height
+                return lhsArea < rhsArea
+            }
+            ?? SelectionDisplay(id: displayID, frame: screenFrame)
+        return CaptureSelection(
+            displayID: targetDisplay.id, screenFrame: targetDisplay.frame,
+            rect: picked.frame.intersection(targetDisplay.frame), windowID: picked.id)
     }
 
     override func mouseMoved(with event: NSEvent) {

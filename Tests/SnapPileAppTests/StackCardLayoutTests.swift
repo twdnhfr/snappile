@@ -23,6 +23,23 @@ final class StackCardLayoutTests: XCTestCase {
         XCTAssertEqual(StackLayout.height(itemCount: 10, expanded: true), 540)
     }
 
+    func testExpiryScheduleStopsAfterInitialEntryWhenPinned() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let pinnedEntries = Array(ExpirySchedule(expiration: nil).entries(from: start, mode: .normal))
+        XCTAssertEqual(pinnedEntries, [start])
+
+        let expiring = ExpirySchedule(expiration: start.addingTimeInterval(75))
+        let ticks = Array(expiring.entries(from: start, mode: .normal).prefix(4))
+        XCTAssertEqual(
+            ticks,
+            [
+                start,
+                start.addingTimeInterval(15),
+                start.addingTimeInterval(16),
+                start.addingTimeInterval(17),
+            ])
+    }
+
     func testRenderSyntheticCardsForVisualInspection() throws {
         _ = NSApplication.shared
         let model = AppController()

@@ -89,13 +89,17 @@ public struct DraggableThumbnail: NSViewRepresentable {
             item: ScreenshotItem, onClick: @escaping () -> Void, onDragError: @escaping (String) -> Void,
             contentMode: ThumbnailContentMode
         ) {
+            let visualChanged = self.item?.id != item.id || self.contentMode != contentMode
+            let itemChanged = self.item?.id != item.id
             self.item = item
             clickAction = onClick
             dragError = onDragError
             self.contentMode = contentMode
-            setAccessibilityRole(.image)
-            setAccessibilityLabel(L10n.format("Screenshot %@", item.suggestedFilename))
-            needsDisplay = true
+            if itemChanged {
+                setAccessibilityRole(.image)
+                setAccessibilityLabel(L10n.format("Screenshot %@", item.suggestedFilename))
+            }
+            if visualChanged { needsDisplay = true }
         }
 
         public override var isFlipped: Bool { true }

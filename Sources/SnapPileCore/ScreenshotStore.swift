@@ -10,6 +10,7 @@ public struct ScreenshotItem: Identifiable {
     public let pixelWidth: Int
     public let pixelHeight: Int
     public let createdAt: Date
+    public let suggestedFilename: String
     public internal(set) var isPinned: Bool
 
     public init(
@@ -22,14 +23,18 @@ public struct ScreenshotItem: Identifiable {
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.createdAt = createdAt
+        self.suggestedFilename = Self.makeSuggestedFilename(for: createdAt)
         self.isPinned = isPinned
     }
 
-    public var suggestedFilename: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        return "Screenshot_\(formatter.string(from: createdAt)).png"
+    private static func makeSuggestedFilename(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return String(
+            format: "Screenshot_%04d-%02d-%02d_%02d-%02d-%02d.png",
+            parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
+            parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
     }
 
     public func expirationDate(minutes: Int) -> Date? {

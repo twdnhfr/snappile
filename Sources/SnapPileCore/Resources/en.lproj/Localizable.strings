@@ -9,7 +9,7 @@
 "%ld × %ld · %@ · Click for Preview" = "%ld × %ld · %@ · Click for Preview";
 "A coding agent requests a screenshot" = "A coding agent requests a screenshot";
 "Active" = "Active";
-"Agents can then capture a whole display at any time without asking. These captures go only to the agent, not into the pile." = "Agents can then capture a whole display at any time without asking. These captures go only to the agent, not into the pile.";
+"Agents can then list open windows and capture a whole display or any visible window at any time without asking, even when covered. These captures go only to the agent, not into the pile." = "Agents can then list open windows and capture a whole display or any visible window at any time without asking, even when covered. These captures go only to the agent, not into the pile.";
 "All set. You can take your first capture." = "All set. You can take your first capture.";
 "Allow Agent Requests" = "Allow Agent Requests";
 "Allow Captures Without Selection" = "Allow Captures Without Selection";
@@ -37,7 +37,7 @@
 "Click a window  ·  Tap Space for area  ·  Esc to cancel" = "Click a window  ·  Tap Space for area  ·  Esc to cancel";
 "Close" = "Close";
 "Coding Agents" = "Coding Agents";
-"Coding agents on this Mac can ask you for a screenshot and read the newest image in the pile. You select every new area yourself." = "Coding agents on this Mac can ask you for a screenshot and read the newest image in the pile. You select every new area yourself.";
+"Coding agents on this Mac can ask you for a screenshot and read images in the pile. You select every new area yourself." = "Coding agents on this Mac can ask you for a screenshot and read images in the pile. You select every new area yourself.";
 "Collect" = "Collect";
 "Context for your agent." = "Context for your agent.";
 "Copy" = "Copy";
@@ -82,6 +82,7 @@
 "Minimize" = "Minimize";
 "Modifier %@" = "Modifier %@";
 "New Capture" = "New Capture";
+"No matching screenshots in the pile." = "No matching screenshots in the pile.";
 "No open window matches. List the windows to see what is open." = "No open window matches. List the windows to see what is open.";
 "OPTIONAL" = "OPTIONAL";
 "Original resolution · Save or copy to share the full image." = "Original resolution · Save or copy to share the full image.";
